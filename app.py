@@ -6,10 +6,32 @@ import time
 from core import Controller, insert_text, load_settings, save_settings, split_at_pauses
 
 SETTINGS = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "win-dictation", "settings.json")
+LOG = os.path.join(os.path.dirname(SETTINGS), "log.txt")
 COLORS = {"idle": "#888888", "rec": "#d33333", "busy": "#e9a100"}
 
 
+def log(msg):
+    print(msg, flush=True)
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%H:%M:%S ") + msg + "\n")
+    except OSError:
+        pass
+
+
 def main():
+    import traceback
+
+    log("starting")
+    try:
+        _main()
+    except Exception:
+        log(traceback.format_exc())
+        input("Crashed, see above. Press Enter to close.")
+
+
+def _main():
     import pystray
     from PIL import Image, ImageDraw
 
@@ -60,6 +82,7 @@ def main():
                     time.sleep(0.1)  # let the injected key-ups arrive before listening again
                     pasting.clear()
             except Exception as e:
+                log(f"transcribe/paste failed: {e!r}")
                 look("idle", f"Engine not ready: {e}")
                 if not engine.alive():
                     try:
@@ -99,10 +122,15 @@ def main():
     def boot(_):
         icon.visible = True
         look("busy", "Loading model (first run downloads it)...")
+        log("loading model (first run downloads it, can take minutes)")
         try:
             engine.start()
             look("idle", "Ready")
+            log("model ready, hold the key to dictate")
         except Exception as e:
+            import traceback
+
+            log("engine failed: " + traceback.format_exc())
             look("idle", f"Engine not ready: {e}")
         hk.start()
 

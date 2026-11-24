@@ -17,7 +17,7 @@ jobs:
         run: pip install pytest && pytest -q
       - name: Build
         run: >
-          pyinstaller --noconfirm --noconsole --name win-dictation
+          pyinstaller --noconfirm --console --name win-dictation
           --collect-all onnx_asr --collect-all onnxruntime --collect-all sounddevice
           --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 --hidden-import pystray._win32
           app.py
