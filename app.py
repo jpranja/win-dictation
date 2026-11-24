@@ -56,6 +56,8 @@ def _main():
             icon.title = tip[:127]  # Windows tooltip limit
 
     def run(act):
+        if act:
+            log(f"action: {act}")
         with state_lock:
             try:
                 if act == "start":
@@ -68,13 +70,19 @@ def _main():
                     rec.stop()
                     look("idle")
             except Exception as e:  # never let an error escape into pynput's thread: it would stop the hook
+                import traceback
+
+                log("run failed: " + traceback.format_exc())
                 ctl.abort()
                 look("idle", f"No microphone: {e}")
 
     def work(x):
         with lock:  # one clip at a time so pasted text keeps its order
             try:
+                log(f"audio: {len(x) / 16000:.1f} s, peak {abs(x).max() if len(x) else 0:.3f}")
+                t0 = time.perf_counter()
                 text = " ".join(t for t in (engine.transcribe(p) for p in split_at_pauses(x)) if t)
+                log(f"text ({time.perf_counter() - t0:.2f} s): {text!r}")
                 pasting.set()
                 try:
                     insert_text(text, clip)
@@ -135,11 +143,13 @@ def _main():
         hk.start()
 
     def on_event(name, down):
+        log(f"key {name} {'down' if down else 'up'}") if name == ctl.key or len(seen) < 8 and not seen.add(name) else None
         if pasting.is_set() and down:  # ignore our own injected presses; real releases still count
             return
         with state_lock:
             run(ctl.on_key(name, down, time.monotonic()))
 
+    seen = set()  # log the first few distinct key names so a wrong key name is visible
     hk = Hotkeys(on_event)
     menu = pystray.Menu(
         pystray.MenuItem("Push-to-talk", lambda: set_mode("push"), checked=lambda _: ctl.mode == "push", radio=True),
