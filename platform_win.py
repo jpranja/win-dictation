@@ -1,7 +1,12 @@
 """Windows-only glue: global hotkey, clipboard, key typing. Not testable on a Mac."""
+import sys
 import time
+import winreg
 
+import win32api
 import win32clipboard as wc
+import win32event
+import winerror
 from pynput import keyboard
 
 
@@ -25,7 +30,7 @@ class Hotkeys:
     def stop(self):
         self._listener.stop()
 
-    def capture_next(self, cb):
+    def capture_next(self, cb):  # cb=None cancels a pending capture
         self._capture = cb
 
     def _fire(self, k, down):
@@ -79,3 +84,40 @@ class WinClipboard:
 
     def type_text(self, s):
         self.kb.type(s)
+
+
+_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def already_running():
+    """True if another copy holds the named mutex (keeps the handle alive for this process)."""
+    global _mutex
+    _mutex = win32event.CreateMutex(None, False, "win-dictation-single-instance")
+    return win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS
+
+
+def autostart_get():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN) as k:
+            winreg.QueryValueEx(k, "win-dictation")
+        return True
+    except OSError:
+        return False
+
+
+def autostart_set(on):
+    """Add or remove the per-user Run entry. Starts hidden in the tray (--tray). Raises OSError on failure."""
+    if getattr(sys, "frozen", False):
+        cmd = f'"{sys.executable}" --tray'
+    else:
+        import os
+
+        cmd = f'"{sys.executable.replace("python.exe", "pythonw.exe")}" "{os.path.abspath(sys.argv[0])}" --tray'
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN, 0, winreg.KEY_SET_VALUE) as k:
+        if on:
+            winreg.SetValueEx(k, "win-dictation", 0, winreg.REG_SZ, cmd)
+        else:
+            try:
+                winreg.DeleteValue(k, "win-dictation")
+            except FileNotFoundError:
+                pass

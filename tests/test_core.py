@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from core import Controller, Settings, insert_text, load_settings, save_settings, split_at_pauses
+from core import (Controller, Settings, insert_text, key_label, load_settings, save_settings, split_at_pauses,
+                  status_text)
 
 
 # --- Controller -----------------------------------------------------------
@@ -162,3 +163,28 @@ def test_insert_ignores_empty_transcript(silence):
     clip = FakeClip("old")
     insert_text(silence, clip, wait=0)
     assert clip.log == [] and clip.content == "old"
+
+
+# --- key_label / status_text ----------------------------------------------
+@pytest.mark.parametrize("name,label", [
+    ("ctrl_r", "Right Ctrl"), ("alt_l", "Left Alt"), ("alt_gr", "AltGr"), ("f13", "F13"),
+    ("scroll_lock", "Scroll Lock"), ("a", "A"), ("vk226", "Key 226"), ("esc", "Esc"),
+])
+def test_key_label(name, label):
+    assert key_label(name) == label
+
+
+def test_status_text_states_and_modes():
+    assert status_text("ready", "ctrl_r", "push") == "Ready. Hold Right Ctrl to talk."
+    assert status_text("ready", "f9", "toggle") == "Ready. Tap F9 to start."
+    assert status_text("rec", "f9", "push") == "Listening..."
+    assert status_text("rec", "f9", "toggle") == "Listening... tap F9 to stop."
+    assert status_text("busy", "f9", "push") == "Transcribing..."
+    assert status_text("loading", "f9", "push") == "Loading speech model..."
+
+
+def test_status_text_error_shows_detail_and_long_text_is_cut():
+    assert status_text("error", "f9", "push", "No microphone found.") == "No microphone found."
+    assert "log.txt" in status_text("error", "f9", "push")
+    long = status_text("error", "f9", "push", "x" * 300)
+    assert len(long) == 80 and long.endswith("...")

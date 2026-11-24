@@ -2,23 +2,32 @@
 
 Local push-to-talk dictation for Windows. Hold a key, speak, release: text appears at the cursor. Audio never leaves the laptop. See [PRD.md](PRD.md).
 
-## Run (Windows, Python 3.12)
+## Install (Windows, no Python)
+1. Download the zip, right-click > Extract All.
+2. Open the folder, double-click `win-dictation.exe` (SmartScreen: More info > Run anyway).
+3. A small settings window opens. When it says "Ready", hold Right Ctrl and talk.
+
+The speech model (Parakeet v3, int8) is inside the folder in `model\`. No download, works with Wi-Fi off. Keep `model\` next to the exe.
+
+Settings window: **Hold to talk / Tap to toggle**, **Change key** (click it, press the new key, Esc cancels), **Start with Windows**. Closing the window keeps the app running in the tray; click the tray dot to bring it back. Settings are saved in `%APPDATA%\win-dictation\settings.json`; errors are in `%APPDATA%\win-dictation\log.txt`.
+
+The Fn key is usually invisible to Windows (handled by keyboard firmware). Use "Change key" and see whether your laptop reports it.
+
+Opening the exe a second time does nothing (one copy only): use the tray dot. Hotkeys and paste do not work while an admin (elevated) window has focus.
+
+Dictated text goes through the Windows clipboard to paste, so clipboard history (Win+V) or cloud clipboard sync may record it. Turn those off if that matters.
+
+## Run from source (Windows, Python 3.12)
 ```
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 python app.py
 ```
-The app uses Parakeet v3 (int8) by default. First launch downloads the model from Hugging Face, so it needs internet once. Phonon-2.5: uncomment `fermion-research` in requirements.txt, then change `Engine` in app.py to `FermionEngine`.
+Without a `model\` folder next to `app.py`, the first launch downloads the model from Hugging Face (internet once). Phonon-2.5: uncomment `fermion-research` in requirements.txt, then change `Engine` in app.py to `FermionEngine`.
 
-Tray icon: grey idle, red recording, amber transcribing. Right-click it to switch **Push-to-talk / Toggle** or **Change key...**. Default key is Right Ctrl. Settings live in `%APPDATA%\win-dictation\settings.json`.
-
-The Fn key is usually invisible to Windows (handled by keyboard firmware). Use "Change key..." and see whether your laptop reports it.
-
-Dictated text goes through the Windows clipboard to paste, so clipboard history (Win+V) or cloud clipboard sync may record it. Turn those off if that matters.
-
-## Build an exe (no Python needed on the target PC)
-Push this folder to a GitHub repo (it is the repo root). Actions tab > build-exe > Run workflow. Download the `win-dictation` artifact, unzip, run `win-dictation.exe`.
+## Build the zip
+Push this folder to a GitHub repo (it is the repo root). Actions tab > build-exe > Run workflow. The job tests, builds, adds the model, checks it loads offline, and uploads the `win-dictation` artifact (about 700 MB). Zip that folder to share it.
 
 ## Benchmark on your laptop
 Record a few clips, convert to 16 kHz mono 16-bit, then:

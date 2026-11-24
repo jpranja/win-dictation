@@ -1,7 +1,9 @@
 """Speech engines. Both: transcribe(x) -> str for a 16 kHz mono float32 numpy array."""
 import io
+import os
 import socket
 import subprocess
+import sys
 import time
 import wave
 
@@ -87,13 +89,23 @@ class FermionEngine:
         self.proc = None
 
 
+def model_dir():
+    """Folder holding the bundled model files next to the exe (or the repo), else None."""
+    base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+    d = os.path.join(base, "model")
+    return d if os.path.exists(os.path.join(d, "vocab.txt")) else None
+
+
 class ParakeetEngine:
     """Baseline: NVIDIA Parakeet TDT 0.6B v3, int8 ONNX on CPU, in-process."""
 
     def start(self):
         import onnx_asr
 
-        self.m = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", quantization="int8")
+        local = model_dir()
+        if local:  # bundled copy: load from disk, never touch the network
+            os.environ["HF_HUB_OFFLINE"] = "1"
+        self.m = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", local, quantization="int8")
 
     def alive(self):
         return hasattr(self, "m")

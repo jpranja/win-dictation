@@ -17,11 +17,21 @@ jobs:
         run: pip install pytest && pytest -q
       - name: Build
         run: >
-          pyinstaller --noconfirm --console --name win-dictation
+          pyinstaller --noconfirm --noconsole --name win-dictation
           --collect-all onnx_asr --collect-all onnxruntime --collect-all sounddevice
           --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 --hidden-import pystray._win32
           app.py
+      - name: Bundle the speech model (int8, about 650 MB) so users never download it
+        run: |
+          pip install huggingface_hub
+          python -c "from huggingface_hub import snapshot_download as d; d('istupakov/parakeet-tdt-0.6b-v3-onnx', local_dir='dist/win-dictation/model', allow_patterns=['*int8*','vocab.txt','config.json'])"
+          dir dist\win-dictation\model
+      - name: Check the bundled model loads offline and transcribes
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: python -c "import numpy as np, onnx_asr; m = onnx_asr.load_model('nemo-parakeet-tdt-0.6b-v3', 'dist/win-dictation/model', quantization='int8'); print(repr(m.recognize(np.zeros(16000, dtype=np.float32))))"
       - uses: actions/upload-artifact@v4
         with:
           name: win-dictation
           path: dist/win-dictation
+          compression-level: 0

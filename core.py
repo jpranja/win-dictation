@@ -1,6 +1,7 @@
 """Pure logic for win-dictation. Imports only stdlib + numpy, so it tests anywhere."""
 import json
 import os
+import re
 import tempfile
 import time
 from dataclasses import asdict, dataclass
@@ -123,3 +124,33 @@ def insert_text(text, clip, wait=0.15):
         time.sleep(wait)
     finally:
         clip.set(saved)
+
+
+_KEYS = {"alt_gr": "AltGr", "caps_lock": "Caps Lock", "scroll_lock": "Scroll Lock", "num_lock": "Num Lock",
+         "print_screen": "Print Screen", "page_up": "Page Up", "page_down": "Page Down", "cmd": "Win", "cmd_r": "Right Win"}
+
+
+def key_label(name):
+    """pynput key name -> text for people: ctrl_r -> 'Right Ctrl', vk226 -> 'Key 226'."""
+    if name in _KEYS:
+        return _KEYS[name]
+    if m := re.fullmatch(r"vk(\d+)", name):
+        return f"Key {m[1]}"
+    side = ""
+    if name.endswith(("_r", "_l")):
+        side, name = ("Right " if name[-2:] == "_r" else "Left "), name[:-2]
+    return side + (name.upper() if re.fullmatch(r"f\d+", name) else name.replace("_", " ").title())
+
+
+def status_text(state, key, mode, detail=""):
+    """state: loading | ready | rec | busy | error. Text is cut to two lines of the window's status band."""
+    k = key_label(key)
+    push = mode == "push"
+    t = {
+        "loading": "Loading speech model...",
+        "ready": f"Ready. Hold {k} to talk." if push else f"Ready. Tap {k} to start.",
+        "rec": "Listening..." if push else f"Listening... tap {k} to stop.",
+        "busy": "Transcribing...",
+        "error": detail or "Something went wrong. Details are in log.txt.",
+    }[state]
+    return t if len(t) <= 80 else t[:77].rstrip() + "..."

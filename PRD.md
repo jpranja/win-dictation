@@ -4,7 +4,7 @@
 
 | Status | Owner | Date |
 |---|---|---|
-| Draft, awaiting approval | Pranjali | 2026-11-24 |
+| Approved, v2: settings window and bundled model added at her request | Pranjali | 2026-11-24 |
 
 ---
 
@@ -35,6 +35,8 @@ hold key -> record mic (16 kHz mono) -> release -> local model (CPU) -> paste te
 | As a user I want to change the dictation key so that it fits my keyboard | Tray menu "Change key..." then press the new key; the new key works at once, no restart; it survives an app restart |
 | As a user I want to switch between push-to-talk and toggle so that I can hold for short notes or tap for long dictation | Tray menu mode switch; push-to-talk records only while the key is held; toggle starts on one press and stops on the next; the choice survives a restart |
 | As a user I want to see the state so that I know it hears me | Tray icon shows idle, recording and transcribing |
+| As a user I want a real settings window so that I never hunt in a hidden tray menu | Opening the app (or double-clicking the tray icon) shows a small window with: push-to-talk or toggle, the current key and a "Change key" button, and a "Start with Windows" switch. Changes apply at once and survive a restart. Closing the window keeps the app running in the tray. |
+| As a user I want to download one thing and run it so that setup is easy | One zip, unzip, double-click. No Python, no pip, no first-run download: the speech model is inside the folder. Works with Wi-Fi off from the first launch. |
 
 ## Requirements
 
@@ -44,12 +46,15 @@ hold key -> record mic (16 kHz mono) -> release -> local model (CPU) -> paste te
 | Push-to-talk mode (default) and toggle mode, switchable from the tray menu | must |
 | Changeable dictation key (press-to-capture from the tray menu); key and mode saved in a small JSON settings file | must |
 | Mic capture at 16 kHz mono, one clip per key press | must |
-| Local engine: Phonon-2.5 English (about 158 MB) through Fermion's `fermion-research` package on CPU | must |
-| Baseline engine: NVIDIA Parakeet TDT 0.6B v3 (int8 ONNX) for a speed and accuracy comparison on her laptop | must |
+| Settings window (tkinter): mode radio, key display with "Change key" capture, "Start with Windows" switch; opens on launch and from the tray; closing hides it | must |
+| Speech model bundled in the exe folder and loaded from disk; no network use at any time | must |
+| Built exe zip produced by the GitHub Actions workflow, nothing to install | must |
+| Engine for the exe: NVIDIA Parakeet TDT 0.6B v3 (int8 ONNX, in-process). Phonon-2.5 stays a later swap | must |
+| Phonon-2.5 English (about 158 MB) through Fermion's `fermion-research` package on CPU, for the speed comparison | nice |
 | Insert text by clipboard paste, then restore the previous clipboard | must |
 | `bench.py` that prints load time, key-release-to-text latency and real-time factor for both engines | must |
 | Clips longer than 30 s are cut at pauses (the ONNX export decodes whole clips) | must |
-| 25-language Phonon-2.5, small recording overlay, start with Windows, `.exe` installer | nice |
+| 25-language Phonon-2.5, small recording overlay, a real `.exe` installer | nice |
 
 ## Research notes (as of 2026-11-24)
 - Phonon-2.5 is by Fermion Research and derived from Parakeet TDT 0.6B v3. Weights CC-BY-4.0 (credit needed); the package code is Apache-2.0. Official pages: [launch post](https://www.fermionresearch.com/research/phonon-2.5), [English model card](https://huggingface.co/FermionResearch/Phonon-2.5-English), [PyPI](https://pypi.org/project/fermion-research/).
@@ -63,4 +68,6 @@ hold key -> record mic (16 kHz mono) -> release -> local model (CPU) -> paste te
 |---|---|
 | Windows cannot see the Fn key on most laptops (it is handled by keyboard firmware) | Default key is Right Ctrl, changeable in the tray menu; test whether her laptop exposes Fn |
 | Her laptop CPU, RAM and GPU | Assume a modern x86-64 CPU, no GPU; `bench.py` reports the real numbers |
-| Stack | Python 3.12 MVP (`fermion-research`, `sounddevice`, a keyboard hook, `pystray`), package as `.exe` later |
+| Stack | Python 3.12, `sounddevice`, a keyboard hook, `pystray` tray, `tkinter` settings window, packaged by PyInstaller on a GitHub Actions Windows runner |
+| Zip size with the model inside (about 700 MB, my estimate) | Accept it; one download beats a first-run download. Model fetched in CI, not committed to git |
+| Window look | Compact, minimal, one small window, no tabs (her UI taste profile); the designer step decides details |
