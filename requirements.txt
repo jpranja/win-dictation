@@ -1,0 +1,11 @@
+numpy
+requests
+psutil
+sounddevice
+pynput
+pystray
+pillow
+pywin32; sys_platform == "win32"
+# fermion-research  (only for the Phonon engine; pulls in torch)
+onnx-asr[cpu,hub]
+pytest

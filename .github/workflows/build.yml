@@ -1,0 +1,27 @@
+name: build-exe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install numpy requests psutil sounddevice pynput pystray pillow pywin32 "onnx-asr[cpu,hub]" pyinstaller
+      - name: Test
+        run: pip install pytest && pytest -q
+      - name: Build
+        run: >
+          pyinstaller --noconfirm --noconsole --name win-dictation
+          --collect-all onnx_asr --collect-all onnxruntime --collect-all sounddevice
+          --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 --hidden-import pystray._win32
+          app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-dictation
+          path: dist/win-dictation
