@@ -9,18 +9,27 @@ import win32event
 import winerror
 from pynput import keyboard
 
+from core import make_combo
+
 
 def key_name(k):
     if isinstance(k, keyboard.Key):
         return k.name  # e.g. "ctrl_r", "f9"
-    return k.char.lower() if getattr(k, "char", None) else f"vk{k.vk}"
+    c = getattr(k, "char", None)  # with Ctrl held pynput can give a control character: use the key code then
+    vk = getattr(k, "vk", None)
+    if not (c and c.isprintable()) and vk and (0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A):
+        c = chr(vk)  # Ctrl+K -> "k", not "vk75"
+    if c == "+":
+        return "plus"  # "+" separates keys in a combo setting
+    return c.lower() if c and c.isprintable() else f"vk{k.vk}"
 
 
 class Hotkeys:
-    """Calls on_event(name, down). capture_next(cb) sends the next key press to cb instead (Esc -> None)."""
+    """Calls on_event(name, down). capture_next(cb): the keys held together are sent to cb as one combo
+    string when the first of them is released (Esc first -> None)."""
 
     def __init__(self, on_event):
-        self.on_event, self._capture = on_event, None
+        self.on_event, self._capture, self._pressed, self._progress = on_event, None, [], None
         self._listener = keyboard.Listener(on_press=lambda k: self._fire(k, True),
                                            on_release=lambda k: self._fire(k, False))
 
@@ -30,16 +39,24 @@ class Hotkeys:
     def stop(self):
         self._listener.stop()
 
-    def capture_next(self, cb):  # cb=None cancels a pending capture
-        self._capture = cb
+    def capture_next(self, cb, progress=None):  # cb=None cancels; progress(keys) fires as keys go down
+        self._capture, self._progress, self._pressed = cb, progress, []
 
     def _fire(self, k, down):
         name = key_name(k)
-        if self._capture and down:
-            cb, self._capture = self._capture, None
-            cb(None if name == "esc" else name)
-        elif not self._capture:
+        if not self._capture:
             self.on_event(name, down)
+        elif down:
+            if name == "esc":  # Esc always cancels
+                cb, self._capture = self._capture, None
+                cb(None)
+            elif name not in self._pressed and len(self._pressed) < 3:  # at most 3 keys
+                self._pressed.append(name)
+                if self._progress:
+                    self._progress(make_combo(self._pressed))
+        elif self._pressed:  # first release: the keys held so far are the combo
+            cb, self._capture, keys, self._pressed = self._capture, None, self._pressed, []
+            cb(make_combo(keys))
 
 
 def _open():

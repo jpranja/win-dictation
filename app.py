@@ -53,6 +53,7 @@ def _main():
     from audio import Recorder
     from engines import ParakeetEngine as Engine  # FermionEngine (Phonon) is swappable here
     from platform_win import Hotkeys, WinClipboard, already_running, autostart_get, autostart_set
+    from overlay import Pill
     from ui import Window
 
     if already_running():
@@ -94,13 +95,14 @@ def _main():
     })
     if "--tray" in sys.argv:
         win.hide()
+    pill = Pill(root, lambda: rec.level)
 
     def img(state):
         im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
         ImageDraw.Draw(im).ellipse((8, 8, 56, 56), fill=COLORS[state])
         return im
 
-    def look(state, detail=""):  # any thread: the one place that sets status text, tray and window
+    def look(state, detail="", short=""):  # any thread: the one place that sets status text, tray, window, pill
         cur["state"] = state
         text = status_text(state, ctl.key, ctl.mode, detail)
         icon.icon = img(state)
@@ -108,6 +110,14 @@ def _main():
         if detail:
             log(f"status {state}: {detail}")
         post(win.set_status, state, text)
+        if state == "rec":
+            post(pill.listening)
+        elif state == "busy":
+            post(pill.busy)
+        elif state == "error" and short:
+            post(pill.error, short)
+        elif state == "ready":
+            post(pill.hide)
 
     def run(act):
         if act:
@@ -126,7 +136,7 @@ def _main():
             except Exception:  # never let an error escape into pynput's thread: it would stop the hook
                 log("run failed: " + traceback.format_exc())
                 ctl.abort()
-                look("error", MIC_ERR)
+                look("error", MIC_ERR, "No microphone")
 
     def work(x):
         with lock:  # one clip at a time so pasted text keeps its order
@@ -143,7 +153,8 @@ def _main():
                     pasting.clear()
             except Exception:
                 log("transcribe/paste failed: " + traceback.format_exc())
-                look("error", "Transcription failed. Details are in log.txt.")
+                if not ctl.recording:  # a newer clip is being recorded: keep its indicator
+                    look("error", "Transcription failed. Details are in log.txt.", "Couldn't transcribe")
             else:
                 if not ctl.recording:
                     look("ready")
@@ -168,7 +179,7 @@ def _main():
         win.set_capturing(True, ctl.key)
         win.show()
         # short delay so the Space/Enter that activated the button is not taken as the new key
-        root.after(300, lambda: hk.capture_next(end_capture) if win.capturing else None)
+        root.after(300, lambda: hk.capture_next(end_capture, lambda c: post(win.show_held, c)) if win.capturing else None)
 
     def end_capture(name):  # name None = cancelled; may arrive on the pynput thread
         def done():
@@ -203,7 +214,7 @@ def _main():
             engine.start()
         except Exception:
             log("engine failed: " + traceback.format_exc())
-            look("error", ENGINE_ERR)
+            look("error", ENGINE_ERR, "Speech model not loaded")
             return
         cur["ready"] = True
         look("ready")

@@ -9,9 +9,13 @@ Local push-to-talk dictation for Windows. Hold a key, speak, release: text appea
 
 The speech model (Parakeet v3, int8) is inside the folder in `model\`. No download, works with Wi-Fi off. Keep `model\` next to the exe.
 
-Settings window: **Hold to talk / Tap to toggle**, **Change key** (click it, press the new key, Esc cancels), **Start with Windows**. Closing the window keeps the app running in the tray; click the tray dot to bring it back. Settings are saved in `%APPDATA%\win-dictation\settings.json`; errors are in `%APPDATA%\win-dictation\log.txt`.
+A small dark pill appears at the top of the screen while you talk (moving bars) and while it transcribes (moving dots), even with the window closed.
+
+Settings window: **Hold to talk / Tap to toggle**, **Change key** (click it, hold one key or a combination like Ctrl + Space, release; Esc cancels; up to 3 keys), **Start with Windows**. Closing the window keeps the app running in the tray; click the tray dot to bring it back. Settings are saved in `%APPDATA%\win-dictation\settings.json`; errors are in `%APPDATA%\win-dictation\log.txt`.
 
 The Fn key is usually invisible to Windows (handled by keyboard firmware). Use "Change key" and see whether your laptop reports it.
+
+Combo keys still reach the app you are typing in, so pick combos that do nothing alone (Ctrl + Win, Right Ctrl + Right Shift). Left and right Ctrl, Shift, Alt count as the same key in a combo.
 
 Opening the exe a second time does nothing (one copy only): use the tray dot. Hotkeys and paste do not work while an admin (elevated) window has focus.
 

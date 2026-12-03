@@ -188,3 +188,58 @@ def test_status_text_error_shows_detail_and_long_text_is_cut():
     assert "log.txt" in status_text("error", "f9", "push")
     long = status_text("error", "f9", "push", "x" * 300)
     assert len(long) == 80 and long.endswith("...")
+
+
+def test_make_combo_orders_modifiers_and_merges_sides():
+    from core import make_combo
+    assert make_combo(["space", "ctrl_l"]) == "ctrl+space"
+    assert make_combo(["shift_r", "ctrl_r", "cmd"]) == "ctrl+shift+cmd"
+    assert make_combo(["ctrl_r"]) == "ctrl_r"  # one key keeps its side
+    assert make_combo(["f9", "f9"]) == "f9"
+
+
+def test_combo_push_needs_all_keys_and_stops_on_first_release():
+    c = Controller("ctrl+space", "push")
+    assert c.on_key("space", True, 0) is None  # only one of two
+    assert c.on_key("ctrl_l", True, 0.1) == "start"  # left Ctrl counts as ctrl
+    assert c.on_key("space", True, 0.2) is None  # auto-repeat
+    assert c.on_key("ctrl_l", False, 1.0) == "stop"
+    assert c.on_key("space", False, 1.1) is None
+
+
+def test_combo_ignores_other_keys_and_short_hold_cancels():
+    c = Controller("ctrl+shift", "push")
+    assert c.on_key("a", True, 0) is None
+    assert c.on_key("ctrl_r", True, 0) is None
+    assert c.on_key("shift", True, 0.05) == "start"
+    assert c.on_key("shift", False, 0.1) == "cancel"  # under 0.3 s
+
+
+def test_combo_toggle_flips_each_time_combo_goes_down():
+    c = Controller("ctrl+space", "toggle")
+    assert [c.on_key("ctrl_l", True, 0), c.on_key("space", True, 0)] == [None, "start"]
+    assert c.on_key("space", True, 0.1) is None  # auto-repeat
+    c.on_key("space", False, 0.2); c.on_key("ctrl_l", False, 0.2)
+    assert [c.on_key("ctrl_l", True, 5), c.on_key("space", True, 5)] == [None, "stop"]
+
+
+def test_combo_label_and_status():
+    assert key_label("ctrl+space") == "Ctrl + Space"
+    assert key_label("ctrl+cmd") == "Ctrl + Win"
+    assert key_label("f9") == "F9"
+    assert "Ctrl + Space" in status_text("ready", "ctrl+space", "push")
+
+
+def test_plus_key_alone_and_in_combo():
+    c = Controller("+", "push")  # a lone "+" is a key, not a separator
+    assert c.on_key("+", True, 0) == "start"
+    c = Controller("ctrl+plus", "push")  # the capture names the plus key "plus"
+    assert c.on_key("ctrl_l", True, 0) is None
+    assert c.on_key("plus", True, 0) == "start"
+
+
+def test_abort_clears_held_keys():
+    c = Controller("ctrl+space", "push")
+    c.on_key("ctrl_l", True, 0)
+    c.abort()  # the key-up never reaches us while capturing
+    assert c.on_key("ctrl_l", True, 1) is None and c.on_key("space", True, 1) == "start"

@@ -4,7 +4,7 @@
 
 | Status | Owner | Date |
 |---|---|---|
-| Approved, v2: settings window and bundled model added at her request | Pranjali | 2026-11-24 |
+| Approved, v3: key combos, floating recording indicator, runs in background (her test feedback) | Pranjali | 2026-12-03 |
 
 ---
 
@@ -36,6 +36,9 @@ hold key -> record mic (16 kHz mono) -> release -> local model (CPU) -> paste te
 | As a user I want to switch between push-to-talk and toggle so that I can hold for short notes or tap for long dictation | Tray menu mode switch; push-to-talk records only while the key is held; toggle starts on one press and stops on the next; the choice survives a restart |
 | As a user I want to see the state so that I know it hears me | Tray icon shows idle, recording and transcribing |
 | As a user I want a real settings window so that I never hunt in a hidden tray menu | Opening the app (or double-clicking the tray icon) shows a small window with: push-to-talk or toggle, the current key and a "Change key" button, and a "Start with Windows" switch. Changes apply at once and survive a restart. Closing the window keeps the app running in the tray. |
+| As a Windows user I want a key combination (for example Ctrl+Space) so that the key does not clash with keys that already do something | "Change key" accepts one key or a combination held together; push-to-talk records while all are held and stops when any is released; toggle starts and stops on the combination; saved across restarts; the label shows "Ctrl + Space" |
+| As a user I want to see that it is listening without opening the app so that I never dictate into nothing | A small always-on-top indicator at the top of the screen appears while listening (animated) and while transcribing, never takes focus, and disappears when done. Style follows Tenerife's top-of-screen indicator (reference screenshot needed) |
+| As a user I want it to run in the background so that I never open the app to dictate | After "Start with Windows" is ticked, the app starts hidden at sign-in and dictation works with no window open; closing the window does not stop dictation |
 | As a user I want to download one thing and run it so that setup is easy | One zip, unzip, double-click. No Python, no pip, no first-run download: the speech model is inside the folder. Works with Wi-Fi off from the first launch. |
 
 ## Requirements
@@ -46,6 +49,8 @@ hold key -> record mic (16 kHz mono) -> release -> local model (CPU) -> paste te
 | Push-to-talk mode (default) and toggle mode, switchable from the tray menu | must |
 | Changeable dictation key (press-to-capture from the tray menu); key and mode saved in a small JSON settings file | must |
 | Mic capture at 16 kHz mono, one clip per key press | must |
+| Key combinations (2-3 keys held together) for the dictation key, captured in the settings window | must |
+| Floating status pill at the top of the screen: animated while listening, different animation while transcribing; no focus steal, click-through | must |
 | Settings window (tkinter): mode radio, key display with "Change key" capture, "Start with Windows" switch; opens on launch and from the tray; closing hides it | must |
 | Speech model bundled in the exe folder and loaded from disk; no network use at any time | must |
 | Built exe zip produced by the GitHub Actions workflow, nothing to install | must |
@@ -70,4 +75,6 @@ hold key -> record mic (16 kHz mono) -> release -> local model (CPU) -> paste te
 | Her laptop CPU, RAM and GPU | Assume a modern x86-64 CPU, no GPU; `bench.py` reports the real numbers |
 | Stack | Python 3.12, `sounddevice`, a keyboard hook, `pystray` tray, `tkinter` settings window, packaged by PyInstaller on a GitHub Actions Windows runner |
 | Zip size with the model inside (about 700 MB, my estimate) | Accept it; one download beats a first-run download. Model fetched in CI, not committed to git |
+| Indicator look: Tenerife's exact animation is not visible to me | Build a calm pill (waveform bars from mic level while listening, three moving dots while transcribing); she sends a screenshot or clip of Tenerife's and I match it |
+| Combo keys are also delivered to the active app (the hook does not block them) | Suggest combos that do nothing alone, for example Ctrl+Win or Right Ctrl+Right Shift; warn in README |
 | Window look | Compact, minimal, one small window, no tabs (her UI taste profile); the designer step decides details |

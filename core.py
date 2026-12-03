@@ -43,34 +43,66 @@ def save_settings(path, s):
     os.replace(tmp, path)  # atomic: never a half-written settings file
 
 
+_MOD = re.compile(r"(ctrl|alt|shift|cmd)(_[lr])?")
+_MOD_ORDER = ("ctrl", "alt", "shift", "cmd")
+
+
+def _norm(name):  # in a combo, left and right modifiers are the same key: ctrl_l -> ctrl
+    m = _MOD.fullmatch(name)
+    return m[1] if m else name
+
+
+def make_combo(names):
+    """Keys held together -> setting string 'ctrl+space'. One key stays as it is (ctrl_r keeps its side)."""
+    names = list(dict.fromkeys(names))
+    if len(names) == 1:
+        return names[0]
+    names = list(dict.fromkeys(_norm(n) for n in names))
+    mods = sorted((n for n in names if n in _MOD_ORDER), key=_MOD_ORDER.index)
+    return "+".join(mods + [n for n in names if n not in _MOD_ORDER])
+
+
+def _parts(key):
+    return [p for p in key.split("+") if p] or [key]  # a lone "+" key is a key, not a separator
+
+
 class Controller:
-    """Turns key down/up events into "start" | "stop" | "cancel" | None."""
+    """Turns key down/up events into "start" | "stop" | "cancel" | None. key = one name or 'a+b' combo."""
 
     def __init__(self, key, mode):
         if mode not in MODES:
             raise ValueError(f"unknown mode {mode!r}")
-        self.key, self.mode = key, mode
+        self.mode = mode
+        self._set(key)
         self.recording = False
-        self._held = False  # toggle mode: key still down since the last press (auto-repeat)
         self._t0 = 0.0
 
+    def _set(self, key):
+        self.key = key
+        self._keys = frozenset(_parts(key))
+        self._multi = len(self._keys) > 1
+        self._down = set()  # combo keys currently held
+
     def on_key(self, key, down, now):
-        if key != self.key:
+        if self._multi:
+            key = _norm(key)
+        if key not in self._keys:
             return None
+        was = self._down == self._keys
+        self._down.add(key) if down else self._down.discard(key)
+        active = self._down == self._keys
         if self.mode == "push":
-            if down and not self.recording:
+            if active and not was and not self.recording:
                 return self._begin(now)
-            if not down and self.recording:  # a down while recording is key auto-repeat
+            if not active and self.recording:  # a repeated down while still active is auto-repeat
                 return self._end(now)
             return None
-        if not down:
-            self._held = False
-        elif not self._held:
-            self._held = True
+        if active and not was:  # toggle: each time the whole combo goes down
             return self._end(now) if self.recording else self._begin(now)
         return None
 
     def abort(self):
+        self._down.clear()  # a key-up may have been swallowed while capturing or changing mode
         was, self.recording = self.recording, False
         return "cancel" if was else None
 
@@ -83,7 +115,7 @@ class Controller:
 
     def set_key(self, key):
         act = self.abort()
-        self.key = key
+        self._set(key)
         return act
 
     def _begin(self, now):
@@ -132,6 +164,8 @@ _KEYS = {"alt_gr": "AltGr", "caps_lock": "Caps Lock", "scroll_lock": "Scroll Loc
 
 def key_label(name):
     """pynput key name -> text for people: ctrl_r -> 'Right Ctrl', vk226 -> 'Key 226'."""
+    if "+" in name and len(name) > 1 and name.strip("+"):
+        return " + ".join(key_label(p) for p in _parts(name))
     if name in _KEYS:
         return _KEYS[name]
     if m := re.fullmatch(r"vk(\d+)", name):

@@ -34,6 +34,7 @@ class Window:
             st.configure(w, background=BG, foreground=TXT, font=FONT)
         st.configure("TButton", font=FONT)
         st.configure("Muted.TLabel", foreground=MUTED)
+        st.configure("Tip.TLabel", foreground=MUTED, font=("Segoe UI", 9))
         st.configure("Hint.TLabel", foreground=MUTED, font=("Segoe UI", 10, "italic"))
 
         band = tk.Frame(root, bg=BAND, height=44)
@@ -42,29 +43,31 @@ class Window:
         self.dot = tk.Canvas(band, width=10, height=10, bg=BAND, highlightthickness=0)
         self.dot.pack(side="left", padx=(16, 8))
         self.status = tk.Label(band, bg=BAND, fg=TXT, font=("Segoe UI Semibold", 10), anchor="w",
-                               justify="left", wraplength=262)
+                               justify="left", wraplength=314)
         self.status.pack(side="left", fill="both", expand=True)
 
         body = ttk.Frame(root, padding=(16, 16, 16, 16))
         body.pack(fill="both")
         ttk.Label(body, text="Key", style="Muted.TLabel", width=7).grid(row=0, column=0, sticky="w")
-        self.key = ttk.Label(body, text=key_label(key), width=14)
+        self.key = ttk.Label(body, text=key_label(key))
         self.key.grid(row=0, column=1, sticky="w")
         self.btn = ttk.Button(body, text="Change key", underline=0, width=11, command=self._toggle_capture)
         self.btn.grid(row=0, column=2, sticky="e")
 
+        ttk.Label(body, text="Tip: combos like Ctrl + Win do nothing on their own.", style="Tip.TLabel").grid(
+            row=1, column=1, columnspan=2, sticky="w", pady=(2, 0))
         self.mode = tk.StringVar(value=mode)
-        ttk.Label(body, text="Mode", style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(body, text="Mode", style="Muted.TLabel").grid(row=2, column=0, sticky="w", pady=(8, 0))
         self.radios = {}
         for i, (v, t) in enumerate((("push", "Hold to talk"), ("toggle", "Tap to toggle"))):
             r = ttk.Radiobutton(body, text=t, value=v, variable=self.mode, command=lambda: cb["on_mode"](self.mode.get()))
-            r.grid(row=1 + i, column=1, columnspan=2, sticky="w", pady=(8 if i == 0 else 0, 0))
+            r.grid(row=2 + i, column=1, columnspan=2, sticky="w", pady=(8 if i == 0 else 0, 0))
             self.radios[v] = r
 
         self.auto = tk.BooleanVar(value=autostart)
         self.chk = ttk.Checkbutton(body, text="Start with Windows", underline=11, variable=self.auto,
                                    command=lambda: cb["on_autostart"](self.auto.get()))
-        self.chk.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.chk.grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
         root.bind("<Alt-c>", lambda e: self.btn.invoke())
         root.bind("<Alt-w>", lambda e: self.chk.invoke())
 
@@ -100,8 +103,12 @@ class Window:
 
     def set_capturing(self, on, key):
         self.capturing = on
-        self.key.config(text="Press a key..." if on else key_label(key), style="Hint.TLabel" if on else "TLabel")
+        self.key.config(text="Press a key or combination..." if on else key_label(key), style="Hint.TLabel" if on else "TLabel")
         self.btn.config(text="Cancel" if on else "Change key", underline=-1 if on else 0)
+
+    def show_held(self, combo):  # live label while keys are held during capture
+        if self.capturing:
+            self.key.config(text=key_label(combo) + (" + ..." if len(combo.split("+")) < 3 else ""))
 
     def _toggle_capture(self):
         self.cb["on_cancel_capture"]() if self.capturing else self.cb["on_capture"]()
