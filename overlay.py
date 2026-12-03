@@ -1,4 +1,4 @@
-"""Floating status pill at the top of the screen (tkinter, Windows). Layout and numbers follow .pipeline/design.md.
+"""Black pill hanging from the top edge of the screen, like Tenerife's (tkinter, Windows). Layout and numbers follow .pipeline/design.md.
 
 All methods run on the Tk thread. It never takes focus and clicks pass through it.
 """
@@ -10,10 +10,10 @@ from tkinter import font as tkfont
 
 from core import dot_layout
 
-FILL, INK, DIM, REC, KEY = "#1A1A1A", "#FFFFFF", "#6B6B6B", "#d33333", "#FF00FE"
-ALPHA = 0.94
-N_DOTS, GAP, SPEED = 10, 8, 40  # voice dots: how many, spacing (px at 100%), scroll speed (px per second, leftward)
-R_MIN, R_MAX = 1.5, 3.6  # dot radius: silence .. loud (px at 100%)
+FILL, INK, DIM, REC, KEY = "#000000", "#FFFFFF", "#6B6B6B", "#d33333", "#FF00FE"
+ALPHA = 1.0
+N_DOTS, GAP, SPEED = 28, 6, 36  # voice dots: how many, spacing (px at 100%), scroll speed (px per second, leftward)
+R_MIN, R_MAX = 1.0, 2.6  # dot radius: silence .. loud (px at 100%)
 GWL_EXSTYLE, NOACTIVATE, TOOLWINDOW, TRANSPARENT, TOPMOST = -20, 0x08000000, 0x80, 0x20, 0x8
 ERR_HOLD_MS = 2500
 
@@ -23,18 +23,12 @@ def level_from_rms(rms):  # -50 dBFS = flat, -10 dBFS = full
     return min(1.0, max(0.0, (db + 50) / 40))
 
 
-def _mix(a, b, t):  # colour step between two #rrggbb greys
-    pa, pb = int(a[1:3], 16), int(b[1:3], 16)
-    v = round(pa + (pb - pa) * t)
-    return f"#{v:02x}{v:02x}{v:02x}"
-
-
 class _MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
 
 
 def _work_area():
-    """Work area of the screen the user is typing on: the focused window's, else the mouse pointer's."""
+    """Full area of the screen the user is typing on: the focused window's, else the mouse pointer's."""
     try:
         u = ctypes.windll.user32
         u.GetForegroundWindow.restype = wintypes.HWND
@@ -50,7 +44,7 @@ def _work_area():
             u.GetCursorPos(ctypes.byref(pt))
             mon = u.MonitorFromPoint(pt, 2)
         mi = _MONITORINFO(ctypes.sizeof(_MONITORINFO))
-        return mi.rcWork if mon and u.GetMonitorInfoW(mon, ctypes.byref(mi)) else None
+        return mi.rcMonitor if mon and u.GetMonitorInfoW(mon, ctypes.byref(mi)) else None
     except Exception:
         return None  # caller falls back to the primary screen
 
@@ -59,7 +53,7 @@ class Pill:
     def __init__(self, root, get_rms):
         self.root, self.get_rms = root, get_rms
         self.s = root.winfo_fpixels("1i") / 96
-        self.w, self.h = round(112 * self.s), round(28 * self.s)
+        self.w, self.h = round(200 * self.s), round(34 * self.s)
         self.mode, self.level, self.fade_id, self.tick_id, self.err_id, self.alpha = None, 0.0, None, None, None, 0.0
         self.anim = True
         self.win = tk.Toplevel(root)
@@ -68,7 +62,7 @@ class Pill:
         self.win.attributes("-topmost", True, "-transparentcolor", KEY, "-alpha", 0.0)
         self.cv = tk.Canvas(self.win, bg=KEY, highlightthickness=0, bd=0)
         self.cv.pack(fill="both", expand=True)
-        self.font = tkfont.Font(family="Segoe UI", size=9)
+        self.font = tkfont.Font(family="Segoe UI", size=9, weight="bold")
         self._styled = False
         self._no_focus()  # while still withdrawn, so the first show can never take focus
 
@@ -80,14 +74,16 @@ class Pill:
         self.voice = [self.cv.create_oval(0, 0, 0, 0, fill=INK, outline=INK) for _ in self.hist]
         self._tick()
 
-    def busy(self):
+    def busy(self):  # dim dots stay still either side of the word
         self._enter("busy", self.w)
-        r, gap = round(2 * self.s), round(10 * self.s)
-        cx, cy = self.w // 2, self.h // 2
-        self.dots = [self.cv.create_oval(cx + (i - 1) * gap - r, cy - r, cx + (i - 1) * gap + r, cy + r,
-                                         fill=DIM, outline=DIM) for i in range(3)]
-        self.t0 = self.root.tk.call("clock", "milliseconds")
-        self._tick()
+        s, cy = self.s, self.h // 2
+        word = self.cv.create_text(self.w // 2, cy, text="Transcribing...", fill=INK, font=self.font)
+        lo, hi = self.cv.bbox(word)[0] - 8 * s, self.cv.bbox(word)[2] + 8 * s
+        r = R_MIN * s
+        for i in range(N_DOTS):
+            x = 16 * s + i * GAP * s
+            if not lo < x < hi:
+                self.cv.create_oval(x - r, cy - r, x + r, cy + r, fill=DIM, outline=DIM)
 
     def error(self, text):
         w = round((12 + 8 + 8) * self.s) + self.font.measure(text) + round(14 * self.s)
@@ -110,17 +106,18 @@ class Pill:
         self.cv.delete("all")
         self.anim = self._animations_on()
         self._place(width)
-        h, r = self.h, self.h // 2
-        self.cv.create_oval(0, 0, h, h, fill=FILL, outline=FILL)
-        self.cv.create_oval(width - h - 1, 0, width - 1, h, fill=FILL, outline=FILL)
-        self.cv.create_rectangle(r, 0, width - r - 1, h, fill=FILL, outline=FILL)
+        h, r = self.h, round(11 * self.s)  # flat top flush with the screen edge, rounded bottom corners
+        self.cv.create_rectangle(0, 0, width, h - r, fill=FILL, outline=FILL)
+        self.cv.create_rectangle(r, 0, width - r, h, fill=FILL, outline=FILL)
+        self.cv.create_oval(0, h - 2 * r, 2 * r, h, fill=FILL, outline=FILL)
+        self.cv.create_oval(width - 2 * r, h - 2 * r, width, h, fill=FILL, outline=FILL)
         self.win.deiconify()
         self.win.attributes("-topmost", True)
         self._fade(ALPHA, 4)
 
     def _place(self, width):
         r = _work_area() or wintypes.RECT(0, 0, self.root.winfo_screenwidth(), 0)
-        x, y = r.left + (r.right - r.left - width) // 2, r.top + round(12 * self.s)
+        x, y = r.left + (r.right - r.left - width) // 2, r.top
         self.cv.config(width=width, height=self.h)
         self.win.geometry(f"{width}x{self.h}+{x}+{y}")
 
@@ -181,12 +178,6 @@ class Pill:
             cy = self.h // 2
             for d, (x, r) in zip(self.voice, dot_layout(self.hist, self.phase, gap, 16 * s, R_MIN * s, R_MAX * s)):
                 self.cv.coords(d, x - r, cy - r, x + r, cy + r)
-        elif self.mode == "busy":
-            t = (self.root.tk.call("clock", "milliseconds") - self.t0) % 900
-            for i, d in enumerate(self.dots):
-                p = ((t - i * 150) % 900) / 900  # brightness wave, left to right
-                c = _mix(DIM, INK, round(1 - abs(2 * p - 1), 1)) if self.anim else INK
-                self.cv.itemconfig(d, fill=c, outline=c)
         else:
             return
         self.tick_id = self.root.after(33, self._tick)
