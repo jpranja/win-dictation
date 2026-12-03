@@ -8,9 +8,12 @@ import tkinter as tk
 from ctypes import wintypes
 from tkinter import font as tkfont
 
+from core import dot_layout
+
 FILL, INK, DIM, REC, KEY = "#1A1A1A", "#FFFFFF", "#6B6B6B", "#d33333", "#FF00FE"
 ALPHA = 0.94
-W = (0.45, 0.65, 0.85, 1.0, 1.0, 0.85, 0.65, 0.45)  # bar height weights: tallest in the middle
+N_DOTS, GAP, SPEED = 10, 8, 40  # voice dots: how many, spacing (px at 100%), scroll speed (px per second, leftward)
+R_MIN, R_MAX = 1.5, 3.6  # dot radius: silence .. loud (px at 100%)
 GWL_EXSTYLE, NOACTIVATE, TOOLWINDOW, TRANSPARENT, TOPMOST = -20, 0x08000000, 0x80, 0x20, 0x8
 ERR_HOLD_MS = 2500
 
@@ -26,11 +29,37 @@ def _mix(a, b, t):  # colour step between two #rrggbb greys
     return f"#{v:02x}{v:02x}{v:02x}"
 
 
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+def _work_area():
+    """Work area of the screen the user is typing on: the focused window's, else the mouse pointer's."""
+    try:
+        u = ctypes.windll.user32
+        u.GetForegroundWindow.restype = wintypes.HWND
+        u.MonitorFromWindow.restype = u.MonitorFromPoint.restype = wintypes.HANDLE
+        u.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        u.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+        u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MONITORINFO)]
+        hwnd = u.GetForegroundWindow()
+        if hwnd:
+            mon = u.MonitorFromWindow(hwnd, 2)  # nearest
+        else:
+            pt = wintypes.POINT()
+            u.GetCursorPos(ctypes.byref(pt))
+            mon = u.MonitorFromPoint(pt, 2)
+        mi = _MONITORINFO(ctypes.sizeof(_MONITORINFO))
+        return mi.rcWork if mon and u.GetMonitorInfoW(mon, ctypes.byref(mi)) else None
+    except Exception:
+        return None  # caller falls back to the primary screen
+
+
 class Pill:
     def __init__(self, root, get_rms):
         self.root, self.get_rms = root, get_rms
         self.s = root.winfo_fpixels("1i") / 96
-        self.w, self.h = round(88 * self.s), round(28 * self.s)
+        self.w, self.h = round(112 * self.s), round(28 * self.s)
         self.mode, self.level, self.fade_id, self.tick_id, self.err_id, self.alpha = None, 0.0, None, None, None, 0.0
         self.anim = True
         self.win = tk.Toplevel(root)
@@ -46,12 +75,9 @@ class Pill:
     # --- states -----------------------------------------------------------------------------
     def listening(self):
         self._enter("listen", self.w)
-        s, h = self.s, self.h
-        self.dot = self.cv.create_oval(*(round(v * s) for v in (14, 11, 20, 17)), fill=REC, outline=REC)
-        x0 = round(26 * s)  # 8 bars, 3 wide, 3 gap
-        self.bars = [self.cv.create_line(x0 + round(i * 6 * s), h // 2, x0 + round(i * 6 * s), h // 2,
-                                         width=max(1, round(3 * s)), fill=INK, capstyle="round") for i in range(8)]
-        self.level = 0.0
+        self.hist = [0.0] * (N_DOTS + 1)  # one level per dot; new dots enter on the right and scroll left
+        self.phase, self.tprev, self.level = 0.0, self.root.tk.call("clock", "milliseconds"), 0.0
+        self.voice = [self.cv.create_oval(0, 0, 0, 0, fill=INK, outline=INK) for _ in self.hist]
         self._tick()
 
     def busy(self):
@@ -93,9 +119,7 @@ class Pill:
         self._fade(ALPHA, 4)
 
     def _place(self, width):
-        r = wintypes.RECT()
-        if not ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):
-            r.left, r.top, r.right = 0, 0, self.root.winfo_screenwidth()
+        r = _work_area() or wintypes.RECT(0, 0, self.root.winfo_screenwidth(), 0)
         x, y = r.left + (r.right - r.left - width) // 2, r.top + round(12 * self.s)
         self.cv.config(width=width, height=self.h)
         self.win.geometry(f"{width}x{self.h}+{x}+{y}")
@@ -145,11 +169,18 @@ class Pill:
         if self.mode == "listen":
             lv = level_from_rms(self.get_rms()) if self.anim else 0.5
             self.level = max(lv, self.level * 0.85)  # rise at once, fall slowly
+            now = self.root.tk.call("clock", "milliseconds")
+            s, gap = self.s, GAP * self.s
+            if self.anim:  # Reduce Motion: dots stay still
+                self.phase += SPEED * s * (now - self.tprev) / 1000
+                while self.phase >= gap:
+                    self.phase -= gap
+                    self.hist = self.hist[1:] + [self.level]
+            self.tprev = now
+            self.hist[-1] = self.level  # the newest dot follows the voice live
             cy = self.h // 2
-            for i, b in enumerate(self.bars):
-                x = self.cv.coords(b)[0]
-                half = (3 + 13 * self.level * W[i]) * self.s / 2
-                self.cv.coords(b, x, cy - half, x, cy + half)
+            for d, (x, r) in zip(self.voice, dot_layout(self.hist, self.phase, gap, 16 * s, R_MIN * s, R_MAX * s)):
+                self.cv.coords(d, x - r, cy - r, x + r, cy + r)
         elif self.mode == "busy":
             t = (self.root.tk.call("clock", "milliseconds") - self.t0) % 900
             for i, d in enumerate(self.dots):

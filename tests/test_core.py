@@ -243,3 +243,11 @@ def test_abort_clears_held_keys():
     c.on_key("ctrl_l", True, 0)
     c.abort()  # the key-up never reaches us while capturing
     assert c.on_key("ctrl_l", True, 1) is None and c.on_key("space", True, 1) == "start"
+
+
+def test_dot_layout_scrolls_left_and_louder_is_bigger():
+    from core import dot_layout
+    a = dot_layout([0.0, 0.0, 1.0], 0, 8, 16, 1.5, 3.6)
+    assert a[0][1] == 0 and a[1][1] == 1.5 and abs(a[2][1] - 3.6) < 1e-9  # left end shrinks away
+    b = dot_layout([0.0, 0.0, 1.0], 4, 8, 16, 1.5, 3.6)
+    assert b[2][0] == a[2][0] - 4  # moved left

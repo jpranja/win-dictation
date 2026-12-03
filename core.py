@@ -127,6 +127,15 @@ class Controller:
         return "stop" if now - self._t0 >= MIN_HOLD_S else "cancel"
 
 
+def dot_layout(hist, phase, gap, x0, rmin, rmax):
+    """Scrolling voice dots. hist = levels 0..1, oldest first. Returns [(x, radius)]: louder = bigger, the left end shrinks to nothing."""
+    out = []
+    for i, lv in enumerate(hist):
+        x = x0 + i * gap - phase
+        out.append((x, (rmin + (rmax - rmin) * lv) * min(1.0, max(0.0, (x - x0) / gap))))
+    return out
+
+
 def split_at_pauses(x, sr=SR, max_s=MAX_CLIP_S):
     """Cut a long clip at the quietest 0.2 s window in the last 5 s before each max_s point."""
     max_n, win, look = int(max_s * sr), int(0.2 * sr), int(5 * sr)
